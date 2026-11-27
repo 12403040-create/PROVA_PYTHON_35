@@ -53,4 +53,3 @@ else:
     graf_menos.update_xaxes(type="category")
     col2.plotly_chart(graf_menos, use_container_width=True)
 
-st.caption("Fonte: dados abertos da Prefeitura de Belo Horizonte " https://dados.pbh.gov.br/)
