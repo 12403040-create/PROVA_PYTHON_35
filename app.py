@@ -1,55 +1,63 @@
+
+import streamlit as st
 import pandas as pd
 import plotly.express as px
-import streamlit as st
 
-FONTE = "https://dados.pbh.gov.br/"
-
-st.set_page_config(page_title="Transporte Coletivo BH", layout="wide")
-
+st.set_page_config(page_title="Transporte Coletivo de BH", layout="wide")
 
 @st.cache_data
 def carregar_dados():
-    df = pd.read_csv("dados_transporte_bh.csv", sep=";", dtype=str)
+    df = pd.read_csv("dados_transporte_bh.csv", sep=";", skipinitialspace=True)
     df.columns = df.columns.str.strip()
-
-    df["LINHA"] = df["LINHA"].str.strip()
-    df["TOTAL USUARIOS"] = pd.to_numeric(df["TOTAL USUARIOS"].str.strip(), errors="coerce").fillna(0)
-
-    df = df[df["LINHA"].notna() & (df["LINHA"] != "")]
-
-    usuarios = df.groupby("LINHA", as_index=False)["TOTAL USUARIOS"].sum()
-    usuarios["TOTAL USUARIOS"] = usuarios["TOTAL USUARIOS"].astype(int)
-    usuarios = usuarios.sort_values("TOTAL USUARIOS", ascending=False).reset_index(drop=True)
-    return usuarios
-
-
-usuarios = carregar_dados()
+    df = df.loc[:, ~df.columns.str.startswith("Unnamed")]
+    df["LINHA"] = df["LINHA"].astype(str).str.strip()
+    df["TOTAL USUARIOS"] = pd.to_numeric(df["TOTAL USUARIOS"], errors="coerce").fillna(0)
+    df_linhas = df.groupby("LINHA", as_index=False)["TOTAL USUARIOS"].sum()
+    df_linhas = df_linhas.sort_values("TOTAL USUARIOS", ascending=False)
+    return df_linhas
 
 st.title("Transporte Coletivo de Belo Horizonte")
+st.header("Total de usuários por linha de ônibus")
 
-st.sidebar.title("Menu")
-opcao = st.sidebar.radio("Visualizar:", ["Tabela", "Gráficos"])
-st.sidebar.write("Fonte: dados abertos da Prefeitura de Belo Horizonte")
-st.sidebar.write(FONTE)
+try:
+    df_linhas = carregar_dados()
 
-if opcao == "Tabela":
-    st.header("Total de usuários por linha")
-    st.dataframe(usuarios, use_container_width=True, hide_index=True)
-else:
-    st.header("Linhas com mais e menos usuários")
+    opcao = st.sidebar.radio(
+        "Selecione a visualização:",
+        ["Tabela", "Gráficos"]
+    )
 
-    mais = usuarios.head(5)
-    menos = usuarios.tail(5).sort_values("TOTAL USUARIOS")
+    if opcao == "Tabela":
+        st.header("Tabela de usuários por linha")
+        st.dataframe(df_linhas, use_container_width=True, hide_index=True)
 
-    col1, col2 = st.columns(2)
+    elif opcao == "Gráficos":
+        st.header("Linhas com mais usuários")
+        top5 = df_linhas.nlargest(5, "TOTAL USUARIOS").sort_values("TOTAL USUARIOS", ascending=True)
+        fig_top = px.bar(
+            top5,
+            x="TOTAL USUARIOS",
+            y="LINHA",
+            orientation="h",
+            title="5 linhas que transportam mais usuários",
+            labels={"LINHA": "Linha de ônibus", "TOTAL USUARIOS": "Total de usuários"}
+        )
+        st.plotly_chart(fig_top, use_container_width=True)
 
-    graf_mais = px.bar(mais, x="LINHA", y="TOTAL USUARIOS",
-                       title="5 linhas que mais transportam usuários", text_auto=True)
-    graf_mais.update_xaxes(type="category")
-    col1.plotly_chart(graf_mais, use_container_width=True)
+        st.header("Linhas com menos usuários")
+        bottom5 = df_linhas.nsmallest(5, "TOTAL USUARIOS").sort_values("TOTAL USUARIOS", ascending=False)
+        fig_bottom = px.bar(
+            bottom5,
+            x="TOTAL USUARIOS",
+            y="LINHA",
+            orientation="h",
+            title="5 linhas que transportam menos usuários",
+            labels={"LINHA": "Linha de ônibus", "TOTAL USUARIOS": "Total de usuários"}
+        )
+        st.plotly_chart(fig_bottom, use_container_width=True)
 
-    graf_menos = px.bar(menos, x="LINHA", y="TOTAL USUARIOS",
-                        title="5 linhas que menos transportam usuários", text_auto=True)
-    graf_menos.update_xaxes(type="category")
-    col2.plotly_chart(graf_menos, use_container_width=True)
+    st.markdown("---")
+    st.caption("Fonte: Dados abertos da Prefeitura de Belo Horizonte — https://dados.pbh.gov.br/")
 
+except Exception as erro:
+    st.error(f"Ocorreu um erro ao carregar os dados: {erro}")
